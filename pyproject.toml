@@ -1,0 +1,27 @@
+[project]
+name = "helloagents-trip-planner"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = [
+    "aiohttp>=3.13.5",
+    "asyncpg>=0.30.0",
+    "fastapi>=0.136.1",
+    "httpx>=0.28.1",
+    "langchain-core>=0.3.0",
+    "langchain-mcp-adapters>=0.1.0",
+    "langchain-openai>=0.2.0",
+    "a2a-sdk>=0.2.0",
+    "loguru>=0.7.3",
+    "openai>=1.0.0",
+    "chromadb>=0.5.0",
+    "pydantic-settings>=2.0.0",
+    "python-dateutil>=2.9.0.post0",
+    "python-dotenv>=1.0.0",
+    "python-multipart>=0.0.29",
+    "requests>=2.34.2",
+    "sqlalchemy[asyncio]>=2.0.0",
+    "tavily-python>=0.5.0",
+    "uv>=0.8.0",
+    "uvicorn[standard]>=0.32.0",
+]
