@@ -15,6 +15,7 @@ from a2a.types import (
     Part,
     Message,
     Role,
+    Task,
 )
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool
@@ -61,6 +62,13 @@ class BaseSubAgentExecutor(AgentExecutor):
         query = self._build_query(context)
         task_id = context.task_id or "task"
         context_id = context.context_id or "ctx"
+
+        # 先注册 Task，再发送状态更新（A2A 协议要求）
+        await event_queue.enqueue_event(Task(
+            id=task_id,
+            context_id=context_id,
+            status=TaskStatus(state=TaskState.TASK_STATE_SUBMITTED),
+        ))
 
         # 通知 WORKING
         await event_queue.enqueue_event(TaskStatusUpdateEvent(

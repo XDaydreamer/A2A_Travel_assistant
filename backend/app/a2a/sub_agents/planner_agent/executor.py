@@ -9,6 +9,7 @@ from a2a.types import (
     TaskArtifactUpdateEvent,
     Artifact,
     Part,
+    Task,
 )
 from langchain_core.messages import SystemMessage, HumanMessage
 from ....services.llm_service import get_llm
@@ -34,6 +35,13 @@ class PlannerAgentExecutor(AgentExecutor):
         query = self._extract_user_message(context)
         task_id = context.task_id or "task"
         context_id = context.context_id or "ctx"
+
+        # 先注册 Task，再发送状态更新（A2A 协议要求）
+        await event_queue.enqueue_event(Task(
+            id=task_id,
+            context_id=context_id,
+            status=TaskStatus(state=TaskState.TASK_STATE_SUBMITTED),
+        ))
 
         await event_queue.enqueue_event(TaskStatusUpdateEvent(
             task_id=task_id,

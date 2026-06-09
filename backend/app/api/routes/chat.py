@@ -246,24 +246,10 @@ async def _handle_planning(
     prefs = trip_setting_row.preferences if isinstance(trip_setting_row.preferences, list) else []
     prefs_str = ", ".join(prefs) if prefs else ""
 
-    context_payload = json.dumps({
-        "chat_history": [],
-        "trip_setting": {
-            "destination": trip_setting_row.destination,
-            "start_date": str(trip_setting_row.start_date),
-            "end_date": str(trip_setting_row.end_date),
-            "transportation": trip_setting_row.transportation,
-            "accommodation": trip_setting_row.accommodation,
-            "preferences": prefs,
-            "extra_notes": trip_setting_row.extra_notes or "",
-        },
-        "force_planning": True,
-    }, ensure_ascii=False)
-
     from a2a.types import Message as A2AMessage, Part, Role, SendMessageRequest as A2ASendReq
     from a2a.server.context import ServerCallContext
     from a2a.server.agent_execution import SimpleRequestContextBuilder
-    from a2a.server.events import EventQueueLegacy
+    from a2a.server.events import EventQueueLegacy, EventConsumer
     from ...a2a.main_agent.executor import MainAgentExecutor
 
     plan_query = (
@@ -274,11 +260,25 @@ async def _handle_planning(
         f"偏好={prefs_str}, 额外要求={trip_setting_row.extra_notes or '无'}"
     )
 
+    trip_setting_dict = {
+        "destination": trip_setting_row.destination,
+        "start_date": str(trip_setting_row.start_date),
+        "end_date": str(trip_setting_row.end_date),
+        "transportation": trip_setting_row.transportation,
+        "accommodation": trip_setting_row.accommodation,
+        "preferences": prefs,
+        "extra_notes": trip_setting_row.extra_notes or "",
+    }
+
     a2a_msg = A2AMessage(
         message_id=str(uuid.uuid4()),
         role=Role.ROLE_USER,
         parts=[Part(text=plan_query)],
-        metadata={"context": context_payload},
+        metadata={
+            "chat_history": "[]",
+            "trip_setting": json.dumps(trip_setting_dict, ensure_ascii=False),
+            "force_planning": "true",
+        },
     )
     send_params = A2ASendReq(message=a2a_msg)
 
@@ -286,7 +286,7 @@ async def _handle_planning(
     event_queue = EventQueueLegacy()
     call_ctx = ServerCallContext(state={}, requested_extensions=set())
     builder = SimpleRequestContextBuilder()
-    ctx = builder.build(
+    ctx = await builder.build(
         context=call_ctx,
         params=send_params,
         task_id=str(uuid.uuid4()),
@@ -300,11 +300,13 @@ async def _handle_planning(
     try:
         # 在后台运行 executor，同时在事件队列中收集
         import asyncio as _asyncio
+        consumer = EventConsumer(event_queue)
         execute_task = _asyncio.ensure_future(executor.execute(ctx, event_queue))
+        execute_task.add_done_callback(consumer.agent_task_callback)
 
-        # 消费事件流（CPU 友好等待）
+        # 消费事件流
         event_count = 0
-        async for event in event_queue:
+        async for event in consumer.consume_all():
             event_count += 1
             if hasattr(event, 'artifact') and event.artifact:
                 for part in event.artifact.parts:

@@ -54,9 +54,12 @@ class MainAgentExecutor(AgentExecutor):
         metadata = {}
         if context.message and context.message.metadata:
             for k, v in context.message.metadata.items():
-                try:
-                    metadata[k] = json.loads(v) if isinstance(v, str) and v.startswith('[') else v
-                except (json.JSONDecodeError, TypeError):
+                if isinstance(v, str):
+                    try:
+                        metadata[k] = json.loads(v)
+                    except (json.JSONDecodeError, TypeError):
+                        metadata[k] = v
+                else:
                     metadata[k] = v
         return metadata
 
@@ -114,10 +117,10 @@ class MainAgentExecutor(AgentExecutor):
         chat_history: List[Dict[str, str]] = metadata.get("chat_history", [])
 
         # 检查 LLM 配置
-        from ...services.llm_service import get_llm
+        from ...config import get_settings
         try:
-            llm = get_llm()
-            if not llm.api_key:
+            settings = get_settings()
+            if not settings.llm_api_key:
                 await self._send_text_chunk(
                     event_queue, task_id, context_id,
                     "[ERROR] LLM API Key 未配置。请在 .env 文件中设置 LLM_API_KEY。"
@@ -128,6 +131,9 @@ class MainAgentExecutor(AgentExecutor):
                     status=TaskStatus(state=TaskState.TASK_STATE_FAILED),
                 ))
                 return
+            # 验证 LLM 可以初始化
+            from ...services.llm_service import get_llm
+            get_llm()
         except Exception as e:
             await self._send_text_chunk(
                 event_queue, task_id, context_id,
